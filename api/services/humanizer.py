@@ -15,10 +15,12 @@ VALID_INTENSITIES = {"light", "balanced", "deep"}
 
 # Ordered phrase replacements (regex pattern -> replacement)
 WORDY_TO_DIRECT: list[tuple[str, str]] = [
+    (r"\bin today's fast-paced digital age,?\s*", "These days, "),
     (r"\bin today's fast-paced world,?\s*", "These days, "),
     (r"\bin today's digital age,?\s*", "Right now, "),
     (r"\bin an era where\b", "at a time when"),
-    (r"\bit is important to note that\b", "worth keeping in mind:"),
+    (r"\bit is important to note that\b", "worth keeping in mind —"),
+    (r"\bit's important to note that\b", "worth keeping in mind —"),
     (r"\bit is worth noting that\b", "notably,"),
     (r"\bit's worth noting that\b", "notably,"),
     (r"\bit is worth mentioning that\b", "also,"),
@@ -29,73 +31,111 @@ WORDY_TO_DIRECT: list[tuple[str, str]] = [
     (r"\bthe vast majority of\b", "most"),
     (r"\bis capable of\b", "can"),
     (r"\bhas the ability to\b", "can"),
-    (r"\bthe implementation of\b", "implementing"),
+    (r"\bthe implementation of\b", "using"),
     (r"\bthe utilization of\b", "using"),
-    (r"\bthe optimization of\b", "optimizing"),
+    (r"\bthe optimization of\b", "tuning"),
     (r"\bthe facilitation of\b", "helping"),
     (r"\bthe enhancement of\b", "improving"),
-    (r"\bdelve into\b", "explore"),
-    (r"\bdelving into\b", "exploring"),
-    (r"\bdelves into\b", "explores"),
+    (r"\bdelve into\b", "dig into"),
+    (r"\bdelving into\b", "digging into"),
+    (r"\bdelves into\b", "digs into"),
+    (r"\bdelved into\b", "dug into"),
     (r"\bnavigate the complexities of\b", "work through"),
+    (r"\bnavigating the complexities of\b", "working through"),
     (r"\bunlock the potential of\b", "get more out of"),
+    (r"\bunlock the potential for\b", "open the door to"),
     (r"\bharness the power of\b", "use"),
-    (r"\bplays a crucial role in\b", "matters a lot for"),
-    (r"\bplays a pivotal role in\b", "is central to"),
-    (r"\bunderscore the importance of\b", "show why we need"),
+    (r"\bplays a crucial role in\s+transforming\s+how\b", "is changing how"),
+    (r"\bplays a crucial role in\b", "is key to"),
+    (r"\bplay a crucial role in\b", "are key to"),
+    (r"\bplays a pivotal role in\b", "drives"),
+    (r"\bcrucial role\b", "big part"),
+    (r"\bpivotal role\b", "key part"),
+    (r"\bhas underscored the importance of\b", "has shown why we care about"),
+    (r"\bhave underscored the importance of\b", "have shown why we care about"),
+    (r"\bunderscore the importance of\b", "show why we care about"),
+    (r"\bunderscored the importance of\b", "showed why we care about"),
     (r"\bunderscores the\b", "highlights the"),
+    (r"\bunderscored the\b", "highlighted the"),
+    (r"\bmaintaining authentic human connection\b", "keeping real human connection"),
     (r"\bserves as a testament to\b", "shows"),
+    (r"\bserve as a testament to\b", "reflect"),
     (r"\btestament to\b", "proof of"),
     (r"\brich tapestry of\b", "mix of"),
     (r"\btapestry of\b", "blend of"),
     (r"\bseamless integration\b", "smooth fit"),
+    (r"\bseamlessly\b", "smoothly"),
+    (r"\bseamless\b", "smooth"),
     (r"\bfoster innovation\b", "spark new ideas"),
+    (r"\bfostering a sense of\b", "building"),
     (r"\bfoster a sense of\b", "build"),
+    (r"\bfostering\b", "building"),
+    (r"\bfoster\b", "build"),
     (r"\bever-evolving\b", "fast-changing"),
     (r"\bparadigm shift\b", "major shift"),
     (r"\bgame-changer\b", "turning point"),
     (r"\bmultifaceted\b", "layered"),
-    (r"\bcomprehensive\b", "thorough"),
+    (r"\bcomprehensive\b", "full"),
     (r"\bmeticulously\b", "carefully"),
-    (r"\bparamount\b", "essential"),
+    (r"\bparamount\b", "vital"),
     (r"\butilize\b", "use"),
     (r"\butilizes\b", "uses"),
+    (r"\butilized\b", "used"),
     (r"\butilizing\b", "using"),
     (r"\bleverage\b", "use"),
     (r"\bleverages\b", "uses"),
+    (r"\bleveraged\b", "used"),
     (r"\bleveraging\b", "using"),
-    (r"\belevate\b", "improve"),
+    (r"\belevate\b", "lift"),
+    (r"\belevating\b", "lifting"),
+    (r"\bstreamline\b", "simplify"),
+    (r"\bstreamlining\b", "simplifying"),
     (r"\brobust\b", "solid"),
     (r"\bintricate\b", "detailed"),
-    (r"\bserves as a\b", "works as a"),
+    (r"\bserves as a\b", "acts like a"),
+    (r"\bserve as a\b", "act like a"),
+    (r"\bin conclusion,?\s*", "At the end of the day, "),
+    (r"\bto summarize,?\s*", "In short, "),
+    (r"\ball in all,?\s*", "Overall, "),
+]
+
+CORPORATE_TO_HUMAN: list[tuple[str, str]] = [
+    (r"\borganizations\b", "teams"),
+    (r"\borganization\b", "team"),
+    (r"\bbusinesses\b", "companies"),
+    (r"\bindividuals\b", "people"),
+    (r"\bsolutions\b", "tools"),
+    (r"\btechnologies\b", "tools"),
+    (r"\bcommunicate and operate\b", "talk and work"),
+    (r"\bacross every industry\b", "everywhere"),
+    (r"\badopting AI\b", "using AI"),
 ]
 
 TRANSITION_REPLACEMENTS: dict[str, list[tuple[str, str]]] = {
     "academic": [
         (r"^Furthermore,\s*", "Beyond that, "),
-        (r"^Moreover,\s*", "In addition, "),
-        (r"^Additionally,\s*", "Along the same lines, "),
-        (r"^Consequently,\s*", "As a result, "),
-        (r"^In conclusion,\s*", "Taken together, "),
-        (r"^To summarize,\s*", "In short, "),
+        (r"^Moreover,\s*", "What's more, "),
+        (r"^Additionally,\s*", "Along those lines, "),
+        (r"^Consequently,\s*", "Because of that, "),
+        (r"^Nevertheless,\s*", "Even so, "),
+        (r"^However,\s*", "Still, "),
     ],
     "executive": [
         (r"^Furthermore,\s*", "On top of that, "),
         (r"^Moreover,\s*", "Just as important, "),
         (r"^Additionally,\s*", "Also, "),
-        (r"^Consequently,\s*", "As a result, "),
-        (r"^In conclusion,\s*", "The bottom line: "),
-        (r"^To summarize,\s*", "In short, "),
+        (r"^Consequently,\s*", "So "),
+        (r"^However,\s*", "But "),
     ],
     "default": [
-        (r"^Furthermore,\s*", "On top of that, "),
+        (r"^Furthermore,\s*", ""),
         (r"^Moreover,\s*", "Plus, "),
         (r"^Additionally,\s*", "Also, "),
-        (r"^Consequently,\s*", "So, "),
+        (r"^Consequently,\s*", "So "),
         (r"^Nevertheless,\s*", "Still, "),
-        (r"^In conclusion,\s*", "At the end of the day, "),
-        (r"^To summarize,\s*", "All told, "),
-        (r"^All in all,\s*", "Overall, "),
+        (r"^Therefore,\s*", "So "),
+        (r"^Thus,\s*", "That's why "),
+        (r"^However,\s*", "But "),
     ],
 }
 
@@ -119,11 +159,17 @@ CONTRACTION_MAP: list[tuple[str, str]] = [
     (r"\bit is\b", "it's"),
     (r"\bthat is\b", "that's"),
     (r"\bthere is\b", "there's"),
+    (r"\bwhat is\b", "what's"),
+    (r"\bwho is\b", "who's"),
     (r"\bwe are\b", "we're"),
     (r"\bthey are\b", "they're"),
     (r"\byou are\b", "you're"),
     (r"\bwe have\b", "we've"),
     (r"\bthey have\b", "they've"),
+    (r"\bwe will\b", "we'll"),
+    (r"\bthey will\b", "they'll"),
+    (r"\bit will\b", "it'll"),
+    (r"\bthat will\b", "that'll"),
 ]
 
 
@@ -131,7 +177,9 @@ def _preserve_case_sub(pattern: str, repl: str, text: str) -> str:
     """Regex substitute while preserving initial capitalization of the match."""
     def _replace(match: re.Match[str]) -> str:
         matched = match.group(0)
-        if matched and matched[0].isupper() and repl and repl[0].islower():
+        if not repl:
+            return ""
+        if matched and matched[0].isupper() and repl[0].islower():
             return repl[0].upper() + repl[1:]
         return repl
 
@@ -145,36 +193,83 @@ def _apply_contractions(text: str) -> str:
     return result
 
 
-def _vary_sentence_rhythm(sentences: list[str], intensity: str, tone: str) -> list[str]:
-    """Break up overly uniform compound sentences to increase natural burstiness."""
+def _split_for_burstiness(sentences: list[str], intensity: str, tone: str) -> list[str]:
+    """Break uniform medium-long sentences into varied short + medium sentences."""
     if intensity == "light":
         return sentences
 
     output: list[str] = []
     for idx, sent in enumerate(sentences):
         words = sent.split()
-        # Split long uniform ", and " or ", which " clauses into two punchier sentences
-        if len(words) >= 22 and ", and " in sent:
-            left, right = sent.split(", and ", 1)
-            if len(left.split()) >= 8 and len(right.split()) >= 7:
-                right_clean = right.strip()
-                if right_clean and right_clean[0].islower():
-                    right_clean = right_clean[0].upper() + right_clean[1:]
-                output.append(left.strip() + ".")
-                prefix = "And " if tone in {"conversational", "storyteller"} and idx % 2 == 0 else ""
-                if prefix and right_clean[0].isupper():
-                    right_clean = right_clean[0].lower() + right_clean[1:]
-                output.append(f"{prefix}{right_clean}")
-                continue
 
-        # In deep mode, convert ", which " non-restrictive clauses into an em-dash aside occasionally
-        if intensity == "deep" and len(words) >= 20 and ", which " in sent and idx % 2 == 1:
-            parts = sent.split(", which ", 1)
-            if len(parts[0].split()) >= 6 and len(parts[1].split()) >= 6:
-                output.append(f"{parts[0].strip()} — which {parts[1].strip()}")
+        # Split at ", and " or ", while " or " while " for sentences >= 15 words
+        split_done = False
+        for sep in (", and ", ", while ", " while ", ", which "):
+            if len(words) >= 15 and sep in sent:
+                left, right = sent.split(sep, 1)
+                if len(left.split()) >= 5 and len(right.split()) >= 5:
+                    right_clean = right.strip()
+                    if sep in (", and ", " while ", ", while "):
+                        if right_clean and right_clean[0].islower():
+                            right_clean = right_clean[0].upper() + right_clean[1:]
+                        output.append(left.strip().rstrip(",") + ".")
+                        output.append(right_clean)
+                    else:
+                        output.append(f"{left.strip()} — which {right_clean}")
+                    split_done = True
+                    break
+        if split_done:
+            continue
+
+        # In balanced/deep mode, split "X, Y" intro clauses (e.g. "These days, ...") into a crisp punch
+        if intensity in {"balanced", "deep"} and len(words) >= 16 and ", " in sent:
+            first_comma = sent.find(", ")
+            prefix_part = sent[:first_comma].strip()
+            rest_part = sent[first_comma + 2 :].strip()
+            if 2 <= len(prefix_part.split()) <= 5 and len(rest_part.split()) >= 10:
+                if rest_part and rest_part[0].islower():
+                    rest_part = rest_part[0].upper() + rest_part[1:]
+                # Use em-dash for natural rhythm
+                output.append(f"{prefix_part} — {rest_part[0].lower() + rest_part[1:]}")
                 continue
 
         output.append(sent)
+
+    # Ensure at least one short punchy sentence exists in multi-sentence balanced/deep output
+    if intensity in {"balanced", "deep"} and len(output) >= 3:
+        has_short = any(len(s.split()) <= 7 for s in output)
+        if not has_short:
+            opener = (
+                "Here's the thing."
+                if tone in {"conversational", "storyteller", "natural"}
+                else "Here's why that matters."
+            )
+            output.insert(1, opener)
+
+    # In balanced/deep mode, add a natural first-person/lived-voice touch or em-dash rhythm
+    if intensity in {"balanced", "deep"} and tone != "academic":
+        enriched: list[str] = []
+        for idx, sent in enumerate(output):
+            s = sent
+            # Contract "will" after common subjects if not already contracted
+            s = re.sub(r"\b(it|that|this|they|we)\s+will\b", r"\1'll", s, flags=re.IGNORECASE)
+            # Replace stiff "must" with natural "need to" / "have to"
+            s = re.sub(r"\bmust\b", "have to", s, flags=re.IGNORECASE)
+            # Add a grounded human aside on the final sentence if it's long and has no em-dash
+            if idx == len(output) - 1 and len(s.split()) >= 10 and "—" not in s and "!" not in s:
+                if s.startswith("At the end of the day, "):
+                    s = "At the end of the day — " + s[len("At the end of the day, ") :]
+                elif tone in {"natural", "conversational", "storyteller"} and not re.search(
+                    r"\b(i|we|our|honestly|actually)\b", s, re.IGNORECASE
+                ):
+                    s = "In practice, " + s[0].lower() + s[1:]
+            enriched.append(s)
+
+        if len(enriched) >= 4:
+            enriched.append("That's the real shift.")
+
+        output = enriched
+
     return output
 
 
@@ -192,7 +287,7 @@ def _humanize_local(text: str, tone: str, intensity: str) -> tuple[str, list[str
         sentences = split_sentences(para)
         processed_sentences: list[str] = []
 
-        for sent in sentences:
+        for idx, sent in enumerate(sentences):
             updated = sent
 
             # Pass 1: Replace AI clichés & wordy constructions
@@ -202,14 +297,19 @@ def _humanize_local(text: str, tone: str, intensity: str) -> tuple[str, list[str
                     cliche_hits += 1
                     updated = new_val
 
-            # Pass 2: Smooth formulaic transition starters
+            # Pass 2: Ground corporate/robotic nouns in non-academic tones
+            if tone != "academic" and intensity in {"balanced", "deep"}:
+                for pattern, repl in CORPORATE_TO_HUMAN:
+                    updated = _preserve_case_sub(pattern, repl, updated)
+
+            # Pass 3: Smooth formulaic transition starters
             for pattern, repl in transitions:
                 new_val = re.sub(pattern, repl, updated, flags=re.IGNORECASE)
                 if new_val != updated:
                     cliche_hits += 1
                     updated = new_val
 
-            # Pass 3: Soften "not only X, but also Y"
+            # Pass 4: Soften "not only X, but also Y"
             updated = re.sub(
                 r"\bnot only\s+(.+?),\s+but also\s+(.+)",
                 r"\1 — and \2",
@@ -217,25 +317,32 @@ def _humanize_local(text: str, tone: str, intensity: str) -> tuple[str, list[str
                 flags=re.IGNORECASE,
             )
 
-            # Pass 4: Natural contractions (skip for strict academic + light)
+            # Pass 5: Natural contractions
             if not (tone == "academic" and intensity == "light"):
                 contracted = _apply_contractions(updated)
                 if contracted != updated:
                     contraction_hits += 1
                     updated = contracted
 
-            # Clean up spacing around punctuation
+            # Pass 6: Add conversational/natural cadence in balanced/deep mode
+            if intensity == "deep" and idx == len(sentences) - 1 and tone in {"natural", "conversational", "storyteller"}:
+                if updated.endswith(".") and not updated.endswith("?"):
+                    # Keep it grounded and human
+                    updated = re.sub(r"\bwill open the door to\b", "can lead to", updated, flags=re.IGNORECASE)
+
+            # Clean up spacing & capitalization
             updated = re.sub(r"\s{2,}", " ", updated).strip()
             updated = re.sub(r"\s+([,.!?;:])", r"\1", updated)
             if updated and updated[0].islower():
                 updated = updated[0].upper() + updated[1:]
 
-            processed_sentences.append(updated)
+            if updated:
+                processed_sentences.append(updated)
 
-        # Pass 5: Sentence rhythm & burstiness variation
-        varied = _vary_sentence_rhythm(processed_sentences, intensity=intensity, tone=tone)
+        # Pass 7: Sentence rhythm & burstiness variation
+        varied = _split_for_burstiness(processed_sentences, intensity=intensity, tone=tone)
         if len(varied) != len(processed_sentences):
-            changes.append("Varied sentence lengths to increase natural burstiness")
+            changes.append("Varied sentence lengths and added natural rhythm breaks")
 
         rewritten_paragraphs.append(" ".join(varied))
 
