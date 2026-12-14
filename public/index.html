@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HumanInk — AI Content Detector &amp; Text Humanizer</title>
+  <meta
+    name="description"
+    content="Detect AI-generated writing with sentence-level stylometric explanations and transform robotic prose into natural, human-sounding text."
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Space+Grotesk:wght@500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Navigation Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M21.5 4.5L23.5 6.5L11.5 18.5L7.5 19.5L8.5 15.5L21.5 4.5Z" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/>
+            <path d="M18.5 7.5L20.5 9.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+            <path d="M5 23.5H23" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-name">HUMANINK</span>
+          <span class="brand-tagline">AI DETECTOR + HUMANIZER</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div id="engine-status-pill" class="engine-pill" title="Detection & humanization engine status">
+          <span class="status-dot"></span>
+          <span id="engine-status-text">Checking engine…</span>
+        </div>
+
+        <button id="theme-toggle-btn" class="btn btn-theme" type="button" aria-label="Toggle light and dark mode">
+          <span id="theme-icon">🌙</span>
+          <span id="theme-label">DARK</span>
+        </button>
+
+        <button id="history-toggle-btn" class="btn btn-cyan" type="button" aria-label="Open recent scans">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <circle cx="12" cy="12" r="9"/>
+            <polyline points="12 7 12 12 15 15"/>
+          </svg>
+          <span>HISTORY</span>
+          <span id="history-count-badge" class="badge-count hidden">0</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Neo-Brutalist Hero Banner -->
+    <section class="hero-strip">
+      <div class="hero-copy">
+        <h1>
+          WRITE LIKE A HUMAN,
+          <span class="hero-highlight">NOT A BOT.</span>
+        </h1>
+        <p>
+          Drop a document or paste text to expose sentence-level AI patterns, then rewrite stiff prose into punchy, human writing.
+        </p>
+      </div>
+      <div class="sample-bar">
+        <span class="sample-label">LOAD SAMPLE:</span>
+        <button class="sample-chip chip-pink" data-sample="ai" type="button">AI Essay</button>
+        <button class="sample-chip chip-mint" data-sample="human" type="button">Human Journal</button>
+        <button class="sample-chip chip-yellow" data-sample="mixed" type="button">Mixed Draft</button>
+      </div>
+    </section>
+
+    <!-- Main Two-Column Studio -->
+    <main class="studio-grid">
+      <!-- Left Column: Input & File Upload -->
+      <section class="card editor-card" aria-label="Text input and document upload">
+        <div class="card-header header-yellow">
+          <div class="card-title-group">
+            <h2>01 // SOURCE TEXT</h2>
+            <span class="file-formats-hint">PDF · DOCX · TXT · MD · RTF</span>
+          </div>
+          <div class="editor-header-actions">
+            <button id="paste-btn" class="btn btn-xs btn-white" type="button" title="Paste from clipboard">PASTE</button>
+            <button id="clear-btn" class="btn btn-xs btn-pink" type="button" title="Clear editor">CLEAR</button>
+          </div>
+        </div>
+
+        <!-- Drag & Drop Upload Zone -->
+        <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload a document">
+          <input
+            id="file-input"
+            type="file"
+            accept=".pdf,.docx,.txt,.md,.rtf"
+            class="sr-only"
+          />
+          <div class="dropzone-content">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="17 8 12 3 7 8"/>
+              <line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+            <span id="dropzone-label">
+              DROP A FILE HERE OR <strong>BROWSE</strong>
+            </span>
+          </div>
+          <span id="uploaded-file-pill" class="uploaded-pill hidden"></span>
+        </div>
+
+        <!-- Main Textarea -->
+        <div class="textarea-wrap">
+          <textarea
+            id="source-textarea"
+            placeholder="Paste your essay, email, article, or report here (min 20 characters)..."
+            spellcheck="true"
+          ></textarea>
+        </div>
+
+        <!-- Editor Footer Stats & Primary Actions -->
+        <div class="editor-footer">
+          <div class="live-metrics">
+            <span class="metric-tag"><strong id="word-count">0</strong> WORDS</span>
+            <span class="metric-tag"><strong id="char-count">0</strong> CHARS</span>
+            <span class="metric-tag" id="read-time">0 MIN READ</span>
+          </div>
+
+          <div class="primary-actions">
+            <button id="humanize-quick-btn" class="btn btn-violet" type="button">
+              HUMANIZE
+            </button>
+            <button id="analyze-btn" class="btn btn-primary" type="button">
+              <span class="btn-label">ANALYZE TEXT</span>
+              <kbd class="kbd-hint">⌘↵</kbd>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Column: Analysis & Humanizer Studio -->
+      <section class="card studio-card" aria-label="Analysis results and humanizer">
+        <!-- Studio Mode Tabs -->
+        <div class="studio-tabs" role="tablist">
+          <button
+            id="tab-detect"
+            class="studio-tab active"
+            role="tab"
+            aria-selected="true"
+            type="button"
+          >
+            02 // DETECTION REPORT
+          </button>
+          <button
+            id="tab-humanize"
+            class="studio-tab"
+            role="tab"
+            aria-selected="false"
+            type="button"
+          >
+            03 // HUMANIZER STUDIO
+          </button>
+        </div>
+
+        <!-- PANEL 1: DETECTION REPORT -->
+        <div id="panel-detect" class="studio-panel active" role="tabpanel">
+          <!-- Empty State -->
+          <div id="detect-empty" class="empty-state">
+            <div class="empty-badge" aria-hidden="true">READY TO SCAN</div>
+            <h3>AWAITING YOUR TEXT</h3>
+            <p>
+              Hit <strong>ANALYZE TEXT</strong> or click one of the colorful sample chips above to see your AI-vs-Human breakdown and sentence-level reasons.
+            </p>
+          </div>
+
+          <!-- Results Container -->
+          <div id="detect-results" class="results-container hidden">
+            <!-- Gauge + Verdict Header -->
+            <div class="verdict-banner">
+              <div class="gauge-wrap" id="gauge-container" aria-label="AI probability gauge">
+                <!-- SVG rendered by ui.js -->
+              </div>
+
+              <div class="verdict-details">
+                <span id="verdict-badge" class="verdict-badge">—</span>
+                <h3 id="verdict-title" class="verdict-title">—</h3>
+                <p id="verdict-engine" class="verdict-engine">—</p>
+                <div class="verdict-actions">
+                  <button id="jump-to-humanize-btn" class="btn btn-sm btn-mint" type="button">
+                    HUMANIZE THIS TEXT →
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Stylometric Telemetry Strip -->
+            <div class="telemetry-grid">
+              <div class="telemetry-item tile-yellow">
+                <span class="telemetry-label">BURSTINESS</span>
+                <strong id="stat-burstiness" class="telemetry-value">—</strong>
+              </div>
+              <div class="telemetry-item tile-cyan">
+                <span class="telemetry-label">VOCAB RICHNESS</span>
+                <strong id="stat-lexical" class="telemetry-value">—</strong>
+              </div>
+              <div class="telemetry-item tile-violet">
+                <span class="telemetry-label">AVG SENTENCE</span>
+                <strong id="stat-avglen" class="telemetry-value">—</strong>
+              </div>
+              <div class="telemetry-item tile-pink">
+                <span class="telemetry-label">FLAGGED</span>
+                <strong id="stat-flagged" class="telemetry-value">—</strong>
+              </div>
+            </div>
+
+            <!-- Key Insights -->
+            <div class="insights-box">
+              <h4>STYLOMETRIC SIGNALS</h4>
+              <ul id="insights-list" class="insights-list"></ul>
+            </div>
+
+            <!-- Sentence-Level Highlighter -->
+            <div class="sentences-section">
+              <div class="sentences-header">
+                <h4>SENTENCE HEATMAP</h4>
+                <div class="legend">
+                  <span class="legend-item"><i class="swatch swatch-ai"></i>AI</span>
+                  <span class="legend-item"><i class="swatch swatch-mixed"></i>MIXED</span>
+                  <span class="legend-item"><i class="swatch swatch-human"></i>HUMAN</span>
+                </div>
+              </div>
+              <p class="sentences-hint">Click any sentence below to inspect why it was flagged.</p>
+              <div id="sentence-heatmap" class="sentence-heatmap"></div>
+
+              <!-- Selected Sentence Inspector -->
+              <div id="sentence-inspector" class="sentence-inspector hidden">
+                <div class="inspector-top">
+                  <span id="inspector-badge" class="inspector-badge"></span>
+                  <span id="inspector-score" class="inspector-score"></span>
+                </div>
+                <p id="inspector-quote" class="inspector-quote"></p>
+                <ul id="inspector-reasons" class="inspector-reasons"></ul>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- PANEL 2: HUMANIZER STUDIO -->
+        <div id="panel-humanize" class="studio-panel" role="tabpanel">
+          <!-- Controls -->
+          <div class="humanizer-controls">
+            <div class="control-group">
+              <label class="control-label">VOICE &amp; TONE</label>
+              <div class="pill-group" id="tone-pills">
+                <button class="pill active" data-tone="natural" type="button">Natural</button>
+                <button class="pill" data-tone="conversational" type="button">Conversational</button>
+                <button class="pill" data-tone="academic" type="button">Academic</button>
+                <button class="pill" data-tone="executive" type="button">Executive</button>
+                <button class="pill" data-tone="storyteller" type="button">Storyteller</button>
+              </div>
+            </div>
+
+            <div class="control-row">
+              <div class="control-group">
+                <label class="control-label">REWRITE INTENSITY</label>
+                <div class="segmented" id="intensity-pills">
+                  <button class="seg-btn" data-intensity="light" type="button">Light</button>
+                  <button class="seg-btn active" data-intensity="balanced" type="button">Balanced</button>
+                  <button class="seg-btn" data-intensity="deep" type="button">Deep</button>
+                </div>
+              </div>
+
+              <button id="run-humanize-btn" class="btn btn-primary" type="button">
+                REWRITE AS HUMAN
+              </button>
+            </div>
+          </div>
+
+          <!-- Humanizer Empty State -->
+          <div id="humanize-empty" class="empty-state compact">
+            <div class="empty-badge" aria-hidden="true">HUMANIZER READY</div>
+            <h3>CRUSH ROBOTIC PHRASING</h3>
+            <p>
+              Pick a voice above and hit <strong>REWRITE AS HUMAN</strong> to strip AI clichés, vary sentence rhythm, and drop your AI score.
+            </p>
+          </div>
+
+          <!-- Humanizer Output -->
+          <div id="humanize-results" class="humanize-results hidden">
+            <div class="score-comparison">
+              <div class="score-pill-row">
+                <span class="score-chip before">
+                  BEFORE: <strong id="humanize-before-pct">—</strong>
+                </span>
+                <span class="arrow-sep">→</span>
+                <span class="score-chip after">
+                  AFTER: <strong id="humanize-after-pct">—</strong>
+                </span>
+                <span id="humanize-delta" class="delta-badge">—</span>
+              </div>
+
+              <div class="view-toggle">
+                <button id="view-clean-btn" class="view-btn active" type="button">CLEAN</button>
+                <button id="view-diff-btn" class="view-btn" type="button">DIFF VIEW</button>
+              </div>
+            </div>
+
+            <ul id="humanize-notes" class="humanize-notes"></ul>
+
+            <div id="humanize-clean-box" class="humanize-output-box" tabindex="0"></div>
+            <div id="humanize-diff-box" class="humanize-output-box diff-box hidden"></div>
+
+            <div class="humanize-footer-actions">
+              <button id="copy-humanized-btn" class="btn btn-yellow btn-sm" type="button">
+                COPY RESULT
+              </button>
+              <button id="download-humanized-btn" class="btn btn-white btn-sm" type="button">
+                DOWNLOAD .TXT
+              </button>
+              <button id="rescan-humanized-btn" class="btn btn-mint btn-sm" type="button">
+                RE-SCAN IN DETECTOR
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Recent Scans Slide-over Drawer -->
+  <aside id="history-drawer" class="drawer" aria-hidden="true" aria-label="Recent scans history">
+    <div class="drawer-header">
+      <h3>RECENT SCANS</h3>
+      <div class="drawer-header-actions">
+        <button id="clear-history-btn" class="btn btn-xs btn-pink" type="button">CLEAR ALL</button>
+        <button id="close-history-btn" class="btn btn-xs btn-white" type="button" aria-label="Close history">✕</button>
+      </div>
+    </div>
+    <div id="history-list" class="history-list"></div>
+  </aside>
+  <div id="drawer-backdrop" class="drawer-backdrop hidden"></div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
