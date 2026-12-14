@@ -95,25 +95,54 @@ export function renderSentenceInspector(elements, sentence) {
 }
 
 /**
- * Compute a lightweight word-level LCS diff between original and humanized text.
+ * Tokenize text into words and paragraph breaks so diff preserves structure.
+ */
+function tokenizeForDiff(text) {
+  const tokens = [];
+  const paragraphs = text.trim().split(/\n{2,}/);
+  paragraphs.forEach((para, pIdx) => {
+    const words = para.trim().split(/\s+/).filter(Boolean);
+    tokens.push(...words);
+    if (pIdx < paragraphs.length - 1) {
+      tokens.push("\n\n");
+    }
+  });
+  return tokens;
+}
+
+/**
+ * Compute a clean, phrase-grouped word-level LCS diff between original and rewritten text.
  */
 export function renderWordDiff(container, originalText, rewrittenText) {
-  const origTokens = originalText.trim().split(/\s+/);
-  const newTokens = rewrittenText.trim().split(/\s+/);
+  const origTokens = tokenizeForDiff(originalText);
+  const newTokens = tokenizeForDiff(rewrittenText);
 
-  // Guard against huge texts slowing down LCS
-  if (origTokens.length * newTokens.length > 180000) {
-    container.textContent = rewrittenText;
-    return;
-  }
+  const legend = document.createElement("div");
+  legend.className = "diff-legend";
+  legend.innerHTML = `
+    <span class="diff-legend-item"><span class="diff-removed">Removed</span></span>
+    <span class="diff-legend-item"><span class="diff-added">Added</span></span>
+  `;
 
-  const m = origTokens.length;
-  const n = newTokens.length;
-  const dp = Array.from({ length: m + 1 }, () => new Uint16Array(n + 1));
+  const body = document.createElement("div");
+  body.className = "diff-body";
+
+  // Fallback to sentence-level diff for very long documents (> 800 words)
+  const useSentenceFallback = origTokens.length * newTokens.length > 650000;
+  const left = useSentenceFallback
+    ? originalText.trim().split(/(?<=[.!?])\s+/)
+    : origTokens;
+  const right = useSentenceFallback
+    ? rewrittenText.trim().split(/(?<=[.!?])\s+/)
+    : newTokens;
+
+  const m = left.length;
+  const n = right.length;
+  const dp = Array.from({ length: m + 1 }, () => new Uint32Array(n + 1));
 
   for (let i = m - 1; i >= 0; i--) {
     for (let j = n - 1; j >= 0; j--) {
-      if (origTokens[i] === newTokens[j]) {
+      if (left[i] === right[j]) {
         dp[i][j] = dp[i + 1][j + 1] + 1;
       } else {
         dp[i][j] = dp[i + 1][j] >= dp[i][j + 1] ? dp[i + 1][j] : dp[i][j + 1];
@@ -121,52 +150,87 @@ export function renderWordDiff(container, originalText, rewrittenText) {
     }
   }
 
-  const frag = document.createDocumentFragment();
+  // Collect ops: { type: 'same' | 'del' | 'add', text: string }
+  const ops = [];
   let i = 0;
   let j = 0;
 
   while (i < m && j < n) {
-    if (origTokens[i] === newTokens[j]) {
-      frag.appendChild(document.createTextNode(newTokens[j] + " "));
+    if (left[i] === right[j]) {
+      ops.push({ type: "same", token: right[j] });
       i++;
       j++;
     } else if (dp[i + 1][j] >= dp[i][j + 1]) {
-      const del = document.createElement("span");
-      del.className = "diff-removed";
-      del.textContent = origTokens[i];
-      frag.appendChild(del);
-      frag.appendChild(document.createTextNode(" "));
+      ops.push({ type: "del", token: left[i] });
       i++;
     } else {
-      const ins = document.createElement("span");
-      ins.className = "diff-added";
-      ins.textContent = newTokens[j];
-      frag.appendChild(ins);
-      frag.appendChild(document.createTextNode(" "));
+      ops.push({ type: "add", token: right[j] });
       j++;
     }
   }
-
   while (i < m) {
-    const del = document.createElement("span");
-    del.className = "diff-removed";
-    del.textContent = origTokens[i];
-    frag.appendChild(del);
-    frag.appendChild(document.createTextNode(" "));
-    i++;
+    ops.push({ type: "del", token: left[i++] });
   }
-
   while (j < n) {
-    const ins = document.createElement("span");
-    ins.className = "diff-added";
-    ins.textContent = newTokens[j];
-    frag.appendChild(ins);
-    frag.appendChild(document.createTextNode(" "));
-    j++;
+    ops.push({ type: "add", token: right[j++] });
   }
 
+  // Group consecutive ops of the same type (keeping 'del' before 'add' in replacements)
+  const frag = document.createDocumentFragment();
+  let idx = 0;
+  while (idx < ops.length) {
+    const current = ops[idx];
+    if (current.token === "\n\n") {
+      frag.appendChild(document.createTextNode("\n\n"));
+      idx++;
+      continue;
+    }
+
+    if (current.type === "same") {
+      const sameWords = [];
+      while (idx < ops.length && ops[idx].type === "same" && ops[idx].token !== "\n\n") {
+        sameWords.push(ops[idx].token);
+        idx++;
+      }
+      frag.appendChild(document.createTextNode(sameWords.join(" ") + " "));
+    } else {
+      // Group consecutive del and add runs cleanly: all dels first, then all adds
+      const delWords = [];
+      const addWords = [];
+      while (
+        idx < ops.length &&
+        ops[idx].type !== "same" &&
+        ops[idx].token !== "\n\n"
+      ) {
+        if (ops[idx].type === "del") {
+          delWords.push(ops[idx].token);
+        } else {
+          addWords.push(ops[idx].token);
+        }
+        idx++;
+      }
+
+      if (delWords.length > 0) {
+        const delSpan = document.createElement("span");
+        delSpan.className = "diff-removed";
+        delSpan.textContent = delWords.join(" ");
+        frag.appendChild(delSpan);
+        frag.appendChild(document.createTextNode(" "));
+      }
+      if (addWords.length > 0) {
+        const addSpan = document.createElement("span");
+        addSpan.className = "diff-added";
+        addSpan.textContent = addWords.join(" ");
+        frag.appendChild(addSpan);
+        frag.appendChild(document.createTextNode(" "));
+      }
+    }
+  }
+
+  body.appendChild(frag);
   container.innerHTML = "";
-  container.appendChild(frag);
+  container.appendChild(legend);
+  container.appendChild(body);
 }
 
 export function showToast(message, type = "info") {
