@@ -409,6 +409,24 @@ async def humanize_text(
 
     if gemini_output:
         humanized = gemini_output
+        after_analysis = await analyze_text(humanized, use_ai_boost=use_ai)
+
+        # If the first Gemini pass still reads somewhat AI-like (>30%), run one targeted polish pass
+        if after_analysis["ai_percentage"] > 30.0:
+            refine_prompt = (
+                "The rewrite below still feels slightly too polished/AI-like. "
+                "Make it sound even more natural, casual, and genuinely human — vary sentence "
+                "lengths more, use everyday contractions, and remove any remaining stiffness. "
+                "Keep the exact meaning and facts. Return ONLY the improved text.\n\n"
+                f"TEXT:\n{humanized[:7000]}"
+            )
+            refined = await _gemini_humanize(refine_prompt, clean_tone, clean_intensity)
+            if refined:
+                refined_analysis = await analyze_text(refined, use_ai_boost=use_ai)
+                if refined_analysis["ai_percentage"] < after_analysis["ai_percentage"]:
+                    humanized = refined
+                    after_analysis = refined_analysis
+
         engine_used = "Gemini 3.5 Flash Lite + Stylometric Polish"
         notes = [
             "Rewritten with Gemini for natural human cadence and varied sentence rhythm",
@@ -417,8 +435,7 @@ async def humanize_text(
     else:
         humanized, notes = _humanize_local(text, clean_tone, clean_intensity)
         engine_used = "Local Stylometric Humanizer"
-
-    after_analysis = await analyze_text(humanized, use_ai_boost=use_ai)
+        after_analysis = await analyze_text(humanized, use_ai_boost=use_ai)
 
     return {
         "original_text": text.strip(),

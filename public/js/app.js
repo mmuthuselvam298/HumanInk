@@ -1,10 +1,17 @@
 /**
- * Main HumanInk application controller (Unified Detection + Humanizer).
+ * Main HumanInk application controller (Analyze First + Humanize + PDF Report).
  */
 
-import { extractFile, fetchHealth, humanizeText } from "./api.js";
+import { detectText, extractFile, fetchHealth, humanizeText } from "./api.js";
 import { clearHistory, formatRelativeTime, loadHistory, saveScan } from "./history.js";
-import { renderGauge, renderWordDiff, showToast } from "./ui.js";
+import { exportPdfReport } from "./report.js";
+import {
+  renderGauge,
+  renderSentenceHeatmap,
+  renderSentenceInspector,
+  renderWordDiff,
+  showToast,
+} from "./ui.js";
 
 const SAMPLES = {
   ai: `In today's fast-paced digital age, artificial intelligence plays a crucial role in transforming how organizations communicate and operate. Moreover, the implementation of automated writing tools has underscored the importance of maintaining authentic human connection. Furthermore, it is important to note that these multifaceted technologies serve as a testament to modern innovation. Consequently, businesses must navigate the complexities of adopting AI while fostering a sense of trust. In conclusion, leveraging these comprehensive solutions will unlock the potential for seamless integration across every industry.`,
@@ -36,11 +43,34 @@ const els = {
 
   pasteBtn: document.getElementById("paste-btn"),
   clearBtn: document.getElementById("clear-btn"),
+  analyzeBtn: document.getElementById("analyze-btn"),
   humanizeBtn: document.getElementById("humanize-btn"),
 
+  outputPanelTitle: document.getElementById("output-panel-title"),
   outputEmpty: document.getElementById("output-empty"),
-  outputResults: document.getElementById("output-results"),
-  gaugeContainer: document.getElementById("gauge-container"),
+
+  detectResults: document.getElementById("detect-results"),
+  detectGaugeContainer: document.getElementById("detect-gauge-container"),
+  verdictBadge: document.getElementById("verdict-badge"),
+  verdictTitle: document.getElementById("verdict-title"),
+  verdictEngine: document.getElementById("verdict-engine"),
+  jumpToHumanizeBtn: document.getElementById("jump-to-humanize-btn"),
+  statBurstiness: document.getElementById("stat-burstiness"),
+  statLexical: document.getElementById("stat-lexical"),
+  statAvglen: document.getElementById("stat-avglen"),
+  statFlagged: document.getElementById("stat-flagged"),
+  insightsList: document.getElementById("insights-list"),
+  sentenceHeatmap: document.getElementById("sentence-heatmap"),
+  sentenceInspector: {
+    box: document.getElementById("sentence-inspector"),
+    badge: document.getElementById("inspector-badge"),
+    score: document.getElementById("inspector-score"),
+    quote: document.getElementById("inspector-quote"),
+    reasons: document.getElementById("inspector-reasons"),
+  },
+
+  humanizeResults: document.getElementById("humanize-results"),
+  humanizeGaugeContainer: document.getElementById("humanize-gauge-container"),
   humanizeBeforePct: document.getElementById("humanize-before-pct"),
   humanizeAfterPct: document.getElementById("humanize-after-pct"),
   humanizeDelta: document.getElementById("humanize-delta"),
@@ -54,6 +84,7 @@ const els = {
 
   copyHumanizedBtn: document.getElementById("copy-humanized-btn"),
   downloadHumanizedBtn: document.getElementById("download-humanized-btn"),
+  exportPdfBtn: document.getElementById("export-pdf-btn"),
   rescanHumanizedBtn: document.getElementById("rescan-humanized-btn"),
 
   historyToggleBtn: document.getElementById("history-toggle-btn"),
@@ -78,13 +109,17 @@ function updateLiveMetrics() {
   els.readTime.textContent = `${mins} min read`;
 }
 
-function setBusy(busy) {
+function setBusy(busy, mode = null) {
   state.isBusy = busy;
+  els.analyzeBtn.disabled = busy;
   els.humanizeBtn.disabled = busy;
   els.rescanHumanizedBtn.disabled = busy;
-  els.humanizeBtn.querySelector(".btn-label").textContent = busy
-    ? "HUMANIZING…"
-    : "HUMANIZE TEXT";
+  els.jumpToHumanizeBtn.disabled = busy;
+
+  els.analyzeBtn.querySelector(".btn-label").textContent =
+    busy && mode === "analyze" ? "ANALYZING…" : "ANALYZE TEXT";
+  els.humanizeBtn.querySelector(".btn-label").textContent =
+    busy && mode === "humanize" ? "HUMANIZING…" : "HUMANIZE TEXT";
 }
 
 function getVerdictCode(aiPct) {
@@ -93,16 +128,73 @@ function getVerdictCode(aiPct) {
   return "human";
 }
 
-/* ---------- Unified Humanize + Score Flow ---------- */
+/* ---------- Detection Flow ---------- */
 
-function renderResult(data) {
+function renderDetectionResult(result) {
+  els.outputEmpty.classList.add("hidden");
+  els.humanizeResults.classList.add("hidden");
+  els.viewToggle.classList.add("hidden");
+  els.detectResults.classList.remove("hidden");
+  els.sentenceInspector.box.classList.add("hidden");
+  els.outputPanelTitle.textContent = "02 // DETECTION REPORT";
+
+  renderGauge(els.detectGaugeContainer, result.ai_percentage, result.verdict_code);
+
+  els.verdictBadge.className = `verdict-badge ${result.verdict_code}`;
+  els.verdictBadge.textContent = `${result.human_percentage}% HUMAN · ${result.ai_percentage}% AI`;
+  els.verdictTitle.textContent = result.verdict;
+  els.verdictEngine.textContent = `Engine: ${result.engine}`;
+
+  els.statBurstiness.textContent = `${result.stats.burstiness_score}/100`;
+  els.statLexical.textContent = `${result.stats.lexical_diversity}%`;
+  els.statAvglen.textContent = `${result.stats.avg_sentence_length}w`;
+  els.statFlagged.textContent = `${result.stats.ai_sentence_count}/${result.stats.sentence_count}`;
+
+  els.insightsList.innerHTML = "";
+  (result.insights || []).forEach((insight) => {
+    const li = document.createElement("li");
+    li.textContent = insight;
+    els.insightsList.appendChild(li);
+  });
+
+  renderSentenceHeatmap(els.sentenceHeatmap, result.sentences || [], (sent) => {
+    renderSentenceInspector(els.sentenceInspector, sent);
+  });
+}
+
+async function handleAnalyze() {
+  const text = els.textarea.value.trim();
+  if (text.length < 20) {
+    showToast("Please enter at least 20 characters to analyze.", "error");
+    els.textarea.focus();
+    return;
+  }
+
+  setBusy(true, "analyze");
+  try {
+    const result = await detectText(text, true);
+    renderDetectionResult(result);
+    const updatedHistory = saveScan({ text, result });
+    renderHistoryList(updatedHistory);
+  } catch (err) {
+    showToast(err.message || "Analysis failed.", "error");
+  } finally {
+    setBusy(false);
+  }
+}
+
+/* ---------- Humanizer Flow ---------- */
+
+function renderHumanizeResult(data) {
   state.lastHumanized = data;
   els.outputEmpty.classList.add("hidden");
-  els.outputResults.classList.remove("hidden");
+  els.detectResults.classList.add("hidden");
+  els.humanizeResults.classList.remove("hidden");
   els.viewToggle.classList.remove("hidden");
+  els.outputPanelTitle.textContent = "02 // HUMANIZED OUTPUT";
 
   const afterPct = data.after_ai_percentage;
-  renderGauge(els.gaugeContainer, afterPct, getVerdictCode(afterPct));
+  renderGauge(els.humanizeGaugeContainer, afterPct, getVerdictCode(afterPct));
 
   els.humanizeBeforePct.textContent = `${data.before_ai_percentage}% AI`;
   els.humanizeAfterPct.textContent = `${afterPct}% AI`;
@@ -129,14 +221,14 @@ async function handleHumanize() {
     return;
   }
 
-  setBusy(true);
+  setBusy(true, "humanize");
   try {
     const data = await humanizeText(text, {
       tone: "natural",
       intensity: "deep",
       useAi: true,
     });
-    renderResult(data);
+    renderHumanizeResult(data);
 
     const updatedHistory = saveScan({
       text,
@@ -144,7 +236,7 @@ async function handleHumanize() {
         ai_percentage: data.before_ai_percentage,
         verdict: `${data.before_ai_percentage}% → ${data.after_ai_percentage}% AI`,
         verdict_code: getVerdictCode(data.after_ai_percentage),
-        data,
+        humanizeData: data,
       },
     });
     renderHistoryList(updatedHistory);
@@ -191,7 +283,7 @@ function renderHistoryList(items = loadHistory()) {
 
   els.historyList.innerHTML = "";
   if (items.length === 0) {
-    els.historyList.innerHTML = `<p style="color: var(--ink-muted); text-align:center; padding: 32px 12px; font-size:0.88rem;">No scans yet. Humanize text to save it here.</p>`;
+    els.historyList.innerHTML = `<p style="color: var(--ink-muted); text-align:center; padding: 32px 12px; font-size:0.88rem;">No scans yet. Analyze or humanize text to save it here.</p>`;
     return;
   }
 
@@ -210,8 +302,10 @@ function renderHistoryList(items = loadHistory()) {
     card.addEventListener("click", () => {
       els.textarea.value = item.text;
       updateLiveMetrics();
-      if (item.result?.data) {
-        renderResult(item.result.data);
+      if (item.result?.humanizeData) {
+        renderHumanizeResult(item.result.humanizeData);
+      } else if (item.result?.sentences) {
+        renderDetectionResult(item.result);
       }
       toggleDrawer(false);
     });
@@ -267,11 +361,11 @@ function bindEvents() {
   els.textarea.addEventListener("keydown", (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
       e.preventDefault();
-      handleHumanize();
+      handleAnalyze();
     }
   });
 
-  // Samples
+  // Samples -> Analyze first so user sees AI score
   document.querySelectorAll(".sample-chip").forEach((chip) => {
     chip.addEventListener("click", () => {
       const key = chip.dataset.sample;
@@ -279,7 +373,7 @@ function bindEvents() {
         els.textarea.value = SAMPLES[key];
         els.uploadedPill.classList.add("hidden");
         updateLiveMetrics();
-        handleHumanize();
+        handleAnalyze();
       }
     });
   });
@@ -301,9 +395,11 @@ function bindEvents() {
     els.textarea.value = "";
     els.uploadedPill.classList.add("hidden");
     updateLiveMetrics();
-    els.outputResults.classList.add("hidden");
+    els.detectResults.classList.add("hidden");
+    els.humanizeResults.classList.add("hidden");
     els.viewToggle.classList.add("hidden");
     els.outputEmpty.classList.remove("hidden");
+    els.outputPanelTitle.textContent = "02 // DETECTION & HUMANIZER";
     state.lastHumanized = null;
   });
 
@@ -334,8 +430,10 @@ function bindEvents() {
     if (file) handleFileUpload(file);
   });
 
-  // Primary Action
+  // Primary Actions
+  els.analyzeBtn.addEventListener("click", handleAnalyze);
   els.humanizeBtn.addEventListener("click", handleHumanize);
+  els.jumpToHumanizeBtn.addEventListener("click", handleHumanize);
 
   // Clean vs Diff View
   els.viewCleanBtn.addEventListener("click", () => {
@@ -352,7 +450,7 @@ function bindEvents() {
     els.humanizeCleanBox.classList.add("hidden");
   });
 
-  // Copy, Download, Re-Humanize
+  // Copy, Download, Export PDF, Re-Humanize
   els.copyHumanizedBtn.addEventListener("click", async () => {
     if (!state.lastHumanized) return;
     try {
@@ -374,6 +472,12 @@ function bindEvents() {
     a.download = "humanink-rewritten.txt";
     a.click();
     URL.revokeObjectURL(url);
+  });
+
+  els.exportPdfBtn.addEventListener("click", () => {
+    if (!state.lastHumanized) return;
+    exportPdfReport(state.lastHumanized);
+    showToast("Opening colorful PDF report…", "success");
   });
 
   els.rescanHumanizedBtn.addEventListener("click", () => {

@@ -6,7 +6,7 @@
   <title>HumanInk — AI Content Detector &amp; Text Humanizer</title>
   <meta
     name="description"
-    content="Detect AI-generated writing and rewrite robotic prose into natural, human-sounding text."
+    content="Detect AI-generated writing first, then rewrite robotic prose into natural human text and export a colorful PDF report."
   />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -64,7 +64,7 @@
           <span class="hero-highlight">NOT A BOT.</span>
         </h1>
         <p>
-          Drop a document or paste text to detect AI patterns and instantly rewrite it into natural, human writing.
+          Analyze your text to check if it's AI or Human first — then humanize it and export a colorful PDF report.
         </p>
       </div>
       <div class="sample-bar">
@@ -120,7 +120,7 @@
           ></textarea>
         </div>
 
-        <!-- Editor Footer Stats & Primary Action -->
+        <!-- Editor Footer Stats & Actions -->
         <div class="editor-footer">
           <div class="live-metrics">
             <span class="metric-tag"><strong id="word-count">0</strong> WORDS</span>
@@ -129,19 +129,22 @@
           </div>
 
           <div class="primary-actions">
+            <button id="analyze-btn" class="btn btn-cyan" type="button">
+              <span class="btn-label">ANALYZE TEXT</span>
+              <kbd class="kbd-hint">⌘↵</kbd>
+            </button>
             <button id="humanize-btn" class="btn btn-primary" type="button">
               <span class="btn-label">HUMANIZE TEXT</span>
-              <kbd class="kbd-hint">⌘↵</kbd>
             </button>
           </div>
         </div>
       </section>
 
-      <!-- Right Column: Unified Detection & Humanized Output -->
-      <section class="card studio-card" aria-label="Humanized text and detection score">
+      <!-- Right Column: Unified Detection + Humanized Output -->
+      <section class="card studio-card" aria-label="Detection report and humanized output">
         <div class="card-header header-cyan">
           <div class="card-title-group">
-            <h2>02 // HUMANIZED OUTPUT</h2>
+            <h2 id="output-panel-title">02 // DETECTION &amp; HUMANIZER</h2>
           </div>
           <div id="view-toggle" class="view-toggle hidden">
             <button id="view-clean-btn" class="view-btn active" type="button">CLEAN</button>
@@ -152,20 +155,80 @@
         <div class="studio-panel active">
           <!-- Empty State -->
           <div id="output-empty" class="empty-state">
-            <div class="empty-badge" aria-hidden="true">READY TO HUMANIZE</div>
-            <h3>PASTE TEXT &amp; CLICK HUMANIZE</h3>
+            <div class="empty-badge" aria-hidden="true">READY TO SCAN</div>
+            <h3>ANALYZE FIRST OR HUMANIZE</h3>
             <p>
-              We'll check the AI score, rewrite your text to sound genuinely human, and show you the clean result or word-by-word diff.
+              Click <strong>ANALYZE TEXT</strong> to check if your text is AI or Human, or click <strong>HUMANIZE TEXT</strong> to rewrite it and export a colorful PDF report.
             </p>
           </div>
 
-          <!-- Unified Results Container -->
-          <div id="output-results" class="humanize-results hidden">
-            <!-- Score Comparison Strip -->
-            <div class="unified-score-bar">
-              <div class="gauge-mini" id="gauge-container" aria-label="Humanized AI probability gauge">
-                <!-- SVG rendered by ui.js -->
+          <!-- Detection Report View -->
+          <div id="detect-results" class="results-container hidden">
+            <div class="verdict-banner">
+              <div class="gauge-wrap" id="detect-gauge-container" aria-label="AI probability gauge"></div>
+              <div class="verdict-details">
+                <span id="verdict-badge" class="verdict-badge">—</span>
+                <h3 id="verdict-title" class="verdict-title">—</h3>
+                <p id="verdict-engine" class="verdict-engine">—</p>
+                <div class="verdict-actions">
+                  <button id="jump-to-humanize-btn" class="btn btn-sm btn-primary" type="button">
+                    HUMANIZE THIS TEXT →
+                  </button>
+                </div>
               </div>
+            </div>
+
+            <div class="telemetry-grid">
+              <div class="telemetry-item tile-yellow">
+                <span class="telemetry-label">BURSTINESS</span>
+                <strong id="stat-burstiness" class="telemetry-value">—</strong>
+              </div>
+              <div class="telemetry-item tile-cyan">
+                <span class="telemetry-label">VOCAB RICHNESS</span>
+                <strong id="stat-lexical" class="telemetry-value">—</strong>
+              </div>
+              <div class="telemetry-item tile-violet">
+                <span class="telemetry-label">AVG SENTENCE</span>
+                <strong id="stat-avglen" class="telemetry-value">—</strong>
+              </div>
+              <div class="telemetry-item tile-pink">
+                <span class="telemetry-label">FLAGGED</span>
+                <strong id="stat-flagged" class="telemetry-value">—</strong>
+              </div>
+            </div>
+
+            <div class="insights-box">
+              <h4>STYLOMETRIC SIGNALS</h4>
+              <ul id="insights-list" class="insights-list"></ul>
+            </div>
+
+            <div class="sentences-section">
+              <div class="sentences-header">
+                <h4>SENTENCE HEATMAP</h4>
+                <div class="legend">
+                  <span class="legend-item"><i class="swatch swatch-ai"></i>AI</span>
+                  <span class="legend-item"><i class="swatch swatch-mixed"></i>MIXED</span>
+                  <span class="legend-item"><i class="swatch swatch-human"></i>HUMAN</span>
+                </div>
+              </div>
+              <p class="sentences-hint">Click any sentence below to inspect why it was flagged.</p>
+              <div id="sentence-heatmap" class="sentence-heatmap"></div>
+
+              <div id="sentence-inspector" class="sentence-inspector hidden">
+                <div class="inspector-top">
+                  <span id="inspector-badge" class="inspector-badge"></span>
+                  <span id="inspector-score" class="inspector-score"></span>
+                </div>
+                <p id="inspector-quote" class="inspector-quote"></p>
+                <ul id="inspector-reasons" class="inspector-reasons"></ul>
+              </div>
+            </div>
+          </div>
+
+          <!-- Humanized Output View -->
+          <div id="humanize-results" class="humanize-results hidden">
+            <div class="unified-score-bar">
+              <div class="gauge-mini" id="humanize-gauge-container" aria-label="Humanized AI probability gauge"></div>
               <div class="score-summary">
                 <div class="score-pill-row">
                   <span class="score-chip before">
@@ -181,17 +244,18 @@
               </div>
             </div>
 
-            <!-- Humanized Text (Clean & Diff) -->
             <div id="humanize-clean-box" class="humanize-output-box unified-output-box" tabindex="0"></div>
             <div id="humanize-diff-box" class="humanize-output-box unified-output-box diff-box hidden"></div>
 
-            <!-- Footer Actions -->
             <div class="humanize-footer-actions">
               <button id="copy-humanized-btn" class="btn btn-yellow btn-sm" type="button">
                 COPY RESULT
               </button>
               <button id="download-humanized-btn" class="btn btn-white btn-sm" type="button">
                 DOWNLOAD .TXT
+              </button>
+              <button id="export-pdf-btn" class="btn btn-pink btn-sm" type="button">
+                EXPORT PDF REPORT
               </button>
               <button id="rescan-humanized-btn" class="btn btn-mint btn-sm" type="button">
                 RE-HUMANIZE
