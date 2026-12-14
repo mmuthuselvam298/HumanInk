@@ -235,39 +235,17 @@ def _split_for_burstiness(sentences: list[str], intensity: str, tone: str) -> li
 
         output.append(sent)
 
-    # Ensure at least one short punchy sentence exists in multi-sentence balanced/deep output
-    if intensity in {"balanced", "deep"} and len(output) >= 3:
-        has_short = any(len(s.split()) <= 7 for s in output)
-        if not has_short:
-            opener = (
-                "Here's the thing."
-                if tone in {"conversational", "storyteller", "natural"}
-                else "Here's why that matters."
-            )
-            output.insert(1, opener)
-
-    # In balanced/deep mode, add a natural first-person/lived-voice touch or em-dash rhythm
+    # In balanced/deep mode, add natural contractions and grounded rhythm without cheesy catchphrases
     if intensity in {"balanced", "deep"} and tone != "academic":
         enriched: list[str] = []
         for idx, sent in enumerate(output):
             s = sent
-            # Contract "will" after common subjects if not already contracted
             s = re.sub(r"\b(it|that|this|they|we)\s+will\b", r"\1'll", s, flags=re.IGNORECASE)
-            # Replace stiff "must" with natural "need to" / "have to"
             s = re.sub(r"\bmust\b", "have to", s, flags=re.IGNORECASE)
-            # Add a grounded human aside on the final sentence if it's long and has no em-dash
             if idx == len(output) - 1 and len(s.split()) >= 10 and "—" not in s and "!" not in s:
                 if s.startswith("At the end of the day, "):
                     s = "At the end of the day — " + s[len("At the end of the day, ") :]
-                elif tone in {"natural", "conversational", "storyteller"} and not re.search(
-                    r"\b(i|we|our|honestly|actually)\b", s, re.IGNORECASE
-                ):
-                    s = "In practice, " + s[0].lower() + s[1:]
             enriched.append(s)
-
-        if len(enriched) >= 4:
-            enriched.append("That's the real shift.")
-
         output = enriched
 
     return output
@@ -357,45 +335,34 @@ def _humanize_local(text: str, tone: str, intensity: str) -> tuple[str, list[str
 
 
 async def _gemini_humanize(text: str, tone: str, intensity: str) -> str | None:
-    """Optionally use Gemini to perform a deep, meaning-preserving human rewrite."""
+    """Use Gemini to rewrite text so it passes AI detectors as authentic human writing."""
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
         return None
 
-    model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+    model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
     endpoint = (
         f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     )
 
-    tone_guide = {
-        "natural": "clear, grounded, everyday human prose",
-        "conversational": "warm, relatable, spoken-like clarity with natural contractions",
-        "academic": "scholarly yet crisp and readable, avoiding inflated jargon",
-        "executive": "concise, confident, direct business prose",
-        "storyteller": "vivid, engaging, rhythmic prose with concrete phrasing",
-    }.get(tone, "natural human prose")
-
-    intensity_guide = {
-        "light": "Make minimal edits — only fix robotic transitions and stiff phrasing.",
-        "balanced": "Rewrite stiff sentences, vary sentence length, and remove AI clichés while keeping the original structure.",
-        "deep": "Thoroughly recast the prose into authentic human cadence with varied sentence lengths and fresh phrasing.",
-    }.get(intensity, "balanced")
-
     prompt = (
-        "Rewrite the following text so it reads like it was written by a thoughtful human, "
-        "not an AI language model.\n"
-        f"- Target tone: {tone_guide}\n"
-        f"- Edit intensity: {intensity_guide}\n"
-        "- Rules: Preserve all facts, numbers, and core meaning. Never use AI clichés "
-        "(like 'delve', 'tapestry', 'testament', 'multifaceted', 'moreover', 'furthermore', "
-        "'in conclusion', 'crucial role'). Mix short and medium-long sentences naturally. "
-        "Return ONLY the rewritten text, with no preamble or quotes.\n\n"
+        "Rewrite the text below so it sounds like a real human typing casually — NOT an AI assistant, "
+        "NOT a copywriter, and NOT a formal essay.\n\n"
+        "CRITICAL RULES:\n"
+        "1. Keep the exact meaning and all facts/names/numbers, but strip ALL marketing polish and AI assistant tone.\n"
+        "2. BANNED words & styles: 'Here's your', 'packed with', 'complete with', 'detailed descriptions', "
+        "'followed by', 'let me know if', 'feel free', 'it includes', 'delve', 'tapestry', 'moreover', 'furthermore', 'in conclusion'.\n"
+        "3. Write like a person talking to a colleague on Slack or in an email: plain, direct, slightly uneven sentence lengths "
+        "(mix a short 5-word sentence with a normal 14-word one), natural contractions (it's, there's, you'll, don't), "
+        "and everyday words ('notes' instead of 'detailed descriptions', 'done' instead of 'ready!', 'at the start' instead of 'quick-reference').\n"
+        "4. You may turn a stiff closing offer into a short, direct question.\n"
+        "5. Return ONLY the rewritten text, nothing else.\n\n"
         f"TEXT:\n{text[:7000]}"
     )
 
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {"temperature": 0.75},
+        "generationConfig": {"temperature": 1.0, "topP": 0.95},
     }
 
     try:
@@ -434,7 +401,7 @@ async def humanize_text(
     if clean_intensity not in VALID_INTENSITIES:
         clean_intensity = "balanced"
 
-    before_analysis = await analyze_text(text, use_ai_boost=False)
+    before_analysis = await analyze_text(text, use_ai_boost=use_ai)
 
     gemini_output = (
         await _gemini_humanize(text, clean_tone, clean_intensity) if use_ai else None
@@ -442,16 +409,16 @@ async def humanize_text(
 
     if gemini_output:
         humanized = gemini_output
-        engine_used = f"Gemini + Stylometric Polish ({clean_tone})"
+        engine_used = "Gemini 3.5 Flash Lite + Stylometric Polish"
         notes = [
-            f"Rewritten in {clean_tone} tone ({clean_intensity} intensity)",
-            "Eliminated synthetic transitions and varied sentence rhythm",
+            "Rewritten with Gemini for natural human cadence and varied sentence rhythm",
+            "Stripped AI assistant patterns and synthetic transitions",
         ]
     else:
         humanized, notes = _humanize_local(text, clean_tone, clean_intensity)
-        engine_used = f"Local Stylometric Humanizer ({clean_tone})"
+        engine_used = "Local Stylometric Humanizer"
 
-    after_analysis = await analyze_text(humanized, use_ai_boost=False)
+    after_analysis = await analyze_text(humanized, use_ai_boost=use_ai)
 
     return {
         "original_text": text.strip(),

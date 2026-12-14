@@ -1,16 +1,10 @@
 /**
- * Main HumanInk application controller.
+ * Main HumanInk application controller (Unified Detection + Humanizer).
  */
 
-import { detectText, extractFile, fetchHealth, humanizeText } from "./api.js";
+import { extractFile, fetchHealth, humanizeText } from "./api.js";
 import { clearHistory, formatRelativeTime, loadHistory, saveScan } from "./history.js";
-import {
-  renderGauge,
-  renderSentenceHeatmap,
-  renderSentenceInspector,
-  renderWordDiff,
-  showToast,
-} from "./ui.js";
+import { renderGauge, renderWordDiff, showToast } from "./ui.js";
 
 const SAMPLES = {
   ai: `In today's fast-paced digital age, artificial intelligence plays a crucial role in transforming how organizations communicate and operate. Moreover, the implementation of automated writing tools has underscored the importance of maintaining authentic human connection. Furthermore, it is important to note that these multifaceted technologies serve as a testament to modern innovation. Consequently, businesses must navigate the complexities of adopting AI while fostering a sense of trust. In conclusion, leveraging these comprehensive solutions will unlock the potential for seamless integration across every industry.`,
@@ -19,8 +13,6 @@ const SAMPLES = {
 };
 
 const state = {
-  tone: "natural",
-  intensity: "balanced",
   lastHumanized: null,
   isBusy: false,
 };
@@ -44,49 +36,22 @@ const els = {
 
   pasteBtn: document.getElementById("paste-btn"),
   clearBtn: document.getElementById("clear-btn"),
-  analyzeBtn: document.getElementById("analyze-btn"),
-  humanizeQuickBtn: document.getElementById("humanize-quick-btn"),
+  humanizeBtn: document.getElementById("humanize-btn"),
 
-  tabDetect: document.getElementById("tab-detect"),
-  tabHumanize: document.getElementById("tab-humanize"),
-  panelDetect: document.getElementById("panel-detect"),
-  panelHumanize: document.getElementById("panel-humanize"),
-
-  detectEmpty: document.getElementById("detect-empty"),
-  detectResults: document.getElementById("detect-results"),
+  outputEmpty: document.getElementById("output-empty"),
+  outputResults: document.getElementById("output-results"),
   gaugeContainer: document.getElementById("gauge-container"),
-  verdictBadge: document.getElementById("verdict-badge"),
-  verdictTitle: document.getElementById("verdict-title"),
-  verdictEngine: document.getElementById("verdict-engine"),
-  jumpToHumanizeBtn: document.getElementById("jump-to-humanize-btn"),
-
-  statBurstiness: document.getElementById("stat-burstiness"),
-  statLexical: document.getElementById("stat-lexical"),
-  statAvglen: document.getElementById("stat-avglen"),
-  statFlagged: document.getElementById("stat-flagged"),
-  insightsList: document.getElementById("insights-list"),
-  sentenceHeatmap: document.getElementById("sentence-heatmap"),
-  sentenceInspector: {
-    box: document.getElementById("sentence-inspector"),
-    badge: document.getElementById("inspector-badge"),
-    score: document.getElementById("inspector-score"),
-    quote: document.getElementById("inspector-quote"),
-    reasons: document.getElementById("inspector-reasons"),
-  },
-
-  tonePills: document.getElementById("tone-pills"),
-  intensityPills: document.getElementById("intensity-pills"),
-  runHumanizeBtn: document.getElementById("run-humanize-btn"),
-  humanizeEmpty: document.getElementById("humanize-empty"),
-  humanizeResults: document.getElementById("humanize-results"),
   humanizeBeforePct: document.getElementById("humanize-before-pct"),
   humanizeAfterPct: document.getElementById("humanize-after-pct"),
   humanizeDelta: document.getElementById("humanize-delta"),
-  humanizeNotes: document.getElementById("humanize-notes"),
-  humanizeCleanBox: document.getElementById("humanize-clean-box"),
-  humanizeDiffBox: document.getElementById("humanize-diff-box"),
+  resultEngineLabel: document.getElementById("result-engine-label"),
+
+  viewToggle: document.getElementById("view-toggle"),
   viewCleanBtn: document.getElementById("view-clean-btn"),
   viewDiffBtn: document.getElementById("view-diff-btn"),
+  humanizeCleanBox: document.getElementById("humanize-clean-box"),
+  humanizeDiffBox: document.getElementById("humanize-diff-box"),
+
   copyHumanizedBtn: document.getElementById("copy-humanized-btn"),
   downloadHumanizedBtn: document.getElementById("download-humanized-btn"),
   rescanHumanizedBtn: document.getElementById("rescan-humanized-btn"),
@@ -113,109 +78,45 @@ function updateLiveMetrics() {
   els.readTime.textContent = `${mins} min read`;
 }
 
-function switchTab(tabName) {
-  const isDetect = tabName === "detect";
-  els.tabDetect.classList.toggle("active", isDetect);
-  els.tabDetect.setAttribute("aria-selected", String(isDetect));
-  els.panelDetect.classList.toggle("active", isDetect);
-
-  els.tabHumanize.classList.toggle("active", !isDetect);
-  els.tabHumanize.setAttribute("aria-selected", String(!isDetect));
-  els.panelHumanize.classList.toggle("active", !isDetect);
-}
-
-function setBusy(busy, label = null) {
+function setBusy(busy) {
   state.isBusy = busy;
-  els.analyzeBtn.disabled = busy;
-  els.humanizeQuickBtn.disabled = busy;
-  els.runHumanizeBtn.disabled = busy;
-  if (label) {
-    els.analyzeBtn.querySelector(".btn-label").textContent = label;
-  } else {
-    els.analyzeBtn.querySelector(".btn-label").textContent = "Analyze Text";
-  }
+  els.humanizeBtn.disabled = busy;
+  els.rescanHumanizedBtn.disabled = busy;
+  els.humanizeBtn.querySelector(".btn-label").textContent = busy
+    ? "HUMANIZING…"
+    : "HUMANIZE TEXT";
 }
 
-/* ---------- Detection Flow ---------- */
-
-function renderDetectionResult(result) {
-  els.detectEmpty.classList.add("hidden");
-  els.detectResults.classList.remove("hidden");
-  els.sentenceInspector.box.classList.add("hidden");
-
-  renderGauge(els.gaugeContainer, result.ai_percentage, result.verdict_code);
-
-  els.verdictBadge.className = `verdict-badge ${result.verdict_code}`;
-  els.verdictBadge.textContent = `${result.human_percentage}% Human · ${result.ai_percentage}% AI`;
-  els.verdictTitle.textContent = result.verdict;
-  els.verdictEngine.textContent = `Engine: ${result.engine}`;
-
-  els.statBurstiness.textContent = `${result.stats.burstiness_score}/100`;
-  els.statLexical.textContent = `${result.stats.lexical_diversity}%`;
-  els.statAvglen.textContent = `${result.stats.avg_sentence_length}w`;
-  els.statFlagged.textContent = `${result.stats.ai_sentence_count}/${result.stats.sentence_count}`;
-
-  els.insightsList.innerHTML = "";
-  (result.insights || []).forEach((insight) => {
-    const li = document.createElement("li");
-    li.textContent = insight;
-    els.insightsList.appendChild(li);
-  });
-
-  renderSentenceHeatmap(els.sentenceHeatmap, result.sentences || [], (sent) => {
-    renderSentenceInspector(els.sentenceInspector, sent);
-  });
+function getVerdictCode(aiPct) {
+  if (aiPct >= 72) return "ai";
+  if (aiPct >= 45) return "mixed";
+  return "human";
 }
 
-async function handleAnalyze() {
-  const text = els.textarea.value.trim();
-  if (text.length < 20) {
-    showToast("Please enter at least 20 characters to analyze.", "error");
-    els.textarea.focus();
-    return;
-  }
+/* ---------- Unified Humanize + Score Flow ---------- */
 
-  switchTab("detect");
-  setBusy(true, "Analyzing…");
-
-  try {
-    const result = await detectText(text);
-    renderDetectionResult(result);
-    const updatedHistory = saveScan({ text, result });
-    renderHistoryList(updatedHistory);
-  } catch (err) {
-    showToast(err.message || "Analysis failed.", "error");
-  } finally {
-    setBusy(false);
-  }
-}
-
-/* ---------- Humanizer Flow ---------- */
-
-function renderHumanizeResult(data) {
+function renderResult(data) {
   state.lastHumanized = data;
-  els.humanizeEmpty.classList.add("hidden");
-  els.humanizeResults.classList.remove("hidden");
+  els.outputEmpty.classList.add("hidden");
+  els.outputResults.classList.remove("hidden");
+  els.viewToggle.classList.remove("hidden");
+
+  const afterPct = data.after_ai_percentage;
+  renderGauge(els.gaugeContainer, afterPct, getVerdictCode(afterPct));
 
   els.humanizeBeforePct.textContent = `${data.before_ai_percentage}% AI`;
-  els.humanizeAfterPct.textContent = `${data.after_ai_percentage}% AI`;
+  els.humanizeAfterPct.textContent = `${afterPct}% AI`;
 
   const delta = data.improvement_delta;
   if (delta > 0) {
-    els.humanizeDelta.textContent = `-${delta}% AI signal`;
+    els.humanizeDelta.textContent = `-${delta}% AI SIGNAL`;
   } else if (delta < 0) {
     els.humanizeDelta.textContent = `+${Math.abs(delta)}%`;
   } else {
-    els.humanizeDelta.textContent = "Tone refined";
+    els.humanizeDelta.textContent = "POLISHED";
   }
 
-  els.humanizeNotes.innerHTML = "";
-  (data.changes || []).forEach((note) => {
-    const li = document.createElement("li");
-    li.textContent = note;
-    els.humanizeNotes.appendChild(li);
-  });
-
+  els.resultEngineLabel.textContent = `Engine: ${data.engine}`;
   els.humanizeCleanBox.textContent = data.humanized_text;
   renderWordDiff(els.humanizeDiffBox, data.original_text, data.humanized_text);
 }
@@ -228,22 +129,29 @@ async function handleHumanize() {
     return;
   }
 
-  switchTab("humanize");
   setBusy(true);
-  const originalBtnText = els.runHumanizeBtn.textContent;
-  els.runHumanizeBtn.textContent = "Rewriting…";
-
   try {
     const data = await humanizeText(text, {
-      tone: state.tone,
-      intensity: state.intensity,
+      tone: "natural",
+      intensity: "deep",
+      useAi: true,
     });
-    renderHumanizeResult(data);
+    renderResult(data);
+
+    const updatedHistory = saveScan({
+      text,
+      result: {
+        ai_percentage: data.before_ai_percentage,
+        verdict: `${data.before_ai_percentage}% → ${data.after_ai_percentage}% AI`,
+        verdict_code: getVerdictCode(data.after_ai_percentage),
+        data,
+      },
+    });
+    renderHistoryList(updatedHistory);
     showToast("Text humanized!", "success");
   } catch (err) {
     showToast(err.message || "Humanization failed.", "error");
   } finally {
-    els.runHumanizeBtn.textContent = originalBtnText;
     setBusy(false);
   }
 }
@@ -259,12 +167,12 @@ async function handleFileUpload(file) {
     els.textarea.value = data.text;
     updateLiveMetrics();
 
-    els.dropzoneLabel.innerHTML = `Drop a document here or <strong>browse files</strong>`;
+    els.dropzoneLabel.innerHTML = `DROP A FILE HERE OR <strong>BROWSE</strong>`;
     els.uploadedPill.textContent = `${data.filename} · ${data.word_count}w`;
     els.uploadedPill.classList.remove("hidden");
     showToast(`Loaded ${data.filename} (${data.word_count} words)`, "success");
   } catch (err) {
-    els.dropzoneLabel.innerHTML = `Drop a document here or <strong>browse files</strong>`;
+    els.dropzoneLabel.innerHTML = `DROP A FILE HERE OR <strong>BROWSE</strong>`;
     showToast(err.message || "Could not extract file text.", "error");
   } finally {
     els.fileInput.value = "";
@@ -283,7 +191,7 @@ function renderHistoryList(items = loadHistory()) {
 
   els.historyList.innerHTML = "";
   if (items.length === 0) {
-    els.historyList.innerHTML = `<p style="color: var(--ink-muted); text-align:center; padding: 32px 12px; font-size:0.88rem;">No scans yet. Analyze text to save it here.</p>`;
+    els.historyList.innerHTML = `<p style="color: var(--ink-muted); text-align:center; padding: 32px 12px; font-size:0.88rem;">No scans yet. Humanize text to save it here.</p>`;
     return;
   }
 
@@ -292,7 +200,7 @@ function renderHistoryList(items = loadHistory()) {
     card.className = "history-item";
     card.innerHTML = `
       <div class="history-item-top">
-        <span class="history-score">${item.ai_percentage}% AI · ${item.verdict}</span>
+        <span class="history-score">${item.verdict || `${item.ai_percentage}% AI`}</span>
         <span style="color: var(--ink-muted);">${formatRelativeTime(item.timestamp)}</span>
       </div>
       <p class="history-snippet"></p>
@@ -302,10 +210,9 @@ function renderHistoryList(items = loadHistory()) {
     card.addEventListener("click", () => {
       els.textarea.value = item.text;
       updateLiveMetrics();
-      if (item.result) {
-        renderDetectionResult(item.result);
+      if (item.result?.data) {
+        renderResult(item.result.data);
       }
-      switchTab("detect");
       toggleDrawer(false);
     });
 
@@ -319,168 +226,7 @@ function toggleDrawer(open) {
   els.drawerBackdrop.classList.toggle("hidden", !open);
 }
 
-/* ---------- Event Wiring ---------- */
-
-function bindEvents() {
-  els.textarea.addEventListener("input", updateLiveMetrics);
-
-  els.textarea.addEventListener("keydown", (e) => {
-    if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-      e.preventDefault();
-      handleAnalyze();
-    }
-  });
-
-  // Samples
-  document.querySelectorAll(".sample-chip").forEach((chip) => {
-    chip.addEventListener("click", () => {
-      const key = chip.dataset.sample;
-      if (SAMPLES[key]) {
-        els.textarea.value = SAMPLES[key];
-        els.uploadedPill.classList.add("hidden");
-        updateLiveMetrics();
-        handleAnalyze();
-      }
-    });
-  });
-
-  // Paste & Clear
-  els.pasteBtn.addEventListener("click", async () => {
-    try {
-      const text = await navigator.clipboard.readText();
-      if (text) {
-        els.textarea.value = text;
-        updateLiveMetrics();
-      }
-    } catch {
-      showToast("Clipboard permission denied — paste directly with Ctrl/⌘+V.", "error");
-    }
-  });
-
-  els.clearBtn.addEventListener("click", () => {
-    els.textarea.value = "";
-    els.uploadedPill.classList.add("hidden");
-    updateLiveMetrics();
-    els.detectResults.classList.add("hidden");
-    els.detectEmpty.classList.remove("hidden");
-    els.humanizeResults.classList.add("hidden");
-    els.humanizeEmpty.classList.remove("hidden");
-    state.lastHumanized = null;
-  });
-
-  // Dropzone
-  els.dropzone.addEventListener("click", () => els.fileInput.click());
-  els.dropzone.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      els.fileInput.click();
-    }
-  });
-  els.fileInput.addEventListener("change", (e) => {
-    const file = e.target.files?.[0];
-    if (file) handleFileUpload(file);
-  });
-
-  els.dropzone.addEventListener("dragover", (e) => {
-    e.preventDefault();
-    els.dropzone.classList.add("drag-over");
-  });
-  els.dropzone.addEventListener("dragleave", () => {
-    els.dropzone.classList.remove("drag-over");
-  });
-  els.dropzone.addEventListener("drop", (e) => {
-    e.preventDefault();
-    els.dropzone.classList.remove("drag-over");
-    const file = e.dataTransfer?.files?.[0];
-    if (file) handleFileUpload(file);
-  });
-
-  // Primary Buttons & Tabs
-  els.analyzeBtn.addEventListener("click", handleAnalyze);
-  els.humanizeQuickBtn.addEventListener("click", handleHumanize);
-  els.runHumanizeBtn.addEventListener("click", handleHumanize);
-  els.jumpToHumanizeBtn.addEventListener("click", handleHumanize);
-
-  els.tabDetect.addEventListener("click", () => switchTab("detect"));
-  els.tabHumanize.addEventListener("click", () => switchTab("humanize"));
-
-  // Tone & Intensity pills
-  els.tonePills.querySelectorAll(".pill").forEach((pill) => {
-    pill.addEventListener("click", () => {
-      els.tonePills.querySelectorAll(".pill").forEach((p) => p.classList.remove("active"));
-      pill.classList.add("active");
-      state.tone = pill.dataset.tone;
-    });
-  });
-
-  els.intensityPills.querySelectorAll(".seg-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      els.intensityPills.querySelectorAll(".seg-btn").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-      state.intensity = btn.dataset.intensity;
-    });
-  });
-
-  // Clean vs Diff View
-  els.viewCleanBtn.addEventListener("click", () => {
-    els.viewCleanBtn.classList.add("active");
-    els.viewDiffBtn.classList.remove("active");
-    els.humanizeCleanBox.classList.remove("hidden");
-    els.humanizeDiffBox.classList.add("hidden");
-  });
-
-  els.viewDiffBtn.addEventListener("click", () => {
-    els.viewDiffBtn.classList.add("active");
-    els.viewCleanBtn.classList.remove("active");
-    els.humanizeDiffBox.classList.remove("hidden");
-    els.humanizeCleanBox.classList.add("hidden");
-  });
-
-  // Copy, Download, Re-Scan
-  els.copyHumanizedBtn.addEventListener("click", async () => {
-    if (!state.lastHumanized) return;
-    try {
-      await navigator.clipboard.writeText(state.lastHumanized.humanized_text);
-      showToast("Humanized text copied to clipboard!", "success");
-    } catch {
-      showToast("Could not copy to clipboard.", "error");
-    }
-  });
-
-  els.downloadHumanizedBtn.addEventListener("click", () => {
-    if (!state.lastHumanized) return;
-    const blob = new Blob([state.lastHumanized.humanized_text], { type: "text/plain;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "humanink-rewritten.txt";
-    a.click();
-    URL.revokeObjectURL(url);
-  });
-
-  els.rescanHumanizedBtn.addEventListener("click", () => {
-    if (!state.lastHumanized) return;
-    els.textarea.value = state.lastHumanized.humanized_text;
-    updateLiveMetrics();
-    handleAnalyze();
-  });
-
-  // History Drawer
-  els.historyToggleBtn.addEventListener("click", () => toggleDrawer(true));
-  els.closeHistoryBtn.addEventListener("click", () => toggleDrawer(false));
-  els.drawerBackdrop.addEventListener("click", () => toggleDrawer(false));
-  els.clearHistoryBtn.addEventListener("click", () => {
-    clearHistory();
-    renderHistoryList([]);
-    showToast("Scan history cleared.");
-  });
-
-  // Theme Toggle
-  els.themeToggleBtn.addEventListener("click", () => {
-    const current = document.documentElement.getAttribute("data-theme") || "light";
-    applyTheme(current === "dark" ? "light" : "dark");
-  });
-}
+/* ---------- Theme ---------- */
 
 function applyTheme(theme) {
   document.documentElement.setAttribute("data-theme", theme);
@@ -513,6 +259,147 @@ function initTheme() {
   }
 }
 
+/* ---------- Event Wiring ---------- */
+
+function bindEvents() {
+  els.textarea.addEventListener("input", updateLiveMetrics);
+
+  els.textarea.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+      e.preventDefault();
+      handleHumanize();
+    }
+  });
+
+  // Samples
+  document.querySelectorAll(".sample-chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      const key = chip.dataset.sample;
+      if (SAMPLES[key]) {
+        els.textarea.value = SAMPLES[key];
+        els.uploadedPill.classList.add("hidden");
+        updateLiveMetrics();
+        handleHumanize();
+      }
+    });
+  });
+
+  // Paste & Clear
+  els.pasteBtn.addEventListener("click", async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text) {
+        els.textarea.value = text;
+        updateLiveMetrics();
+      }
+    } catch {
+      showToast("Clipboard permission denied — paste directly with Ctrl/⌘+V.", "error");
+    }
+  });
+
+  els.clearBtn.addEventListener("click", () => {
+    els.textarea.value = "";
+    els.uploadedPill.classList.add("hidden");
+    updateLiveMetrics();
+    els.outputResults.classList.add("hidden");
+    els.viewToggle.classList.add("hidden");
+    els.outputEmpty.classList.remove("hidden");
+    state.lastHumanized = null;
+  });
+
+  // Dropzone
+  els.dropzone.addEventListener("click", () => els.fileInput.click());
+  els.dropzone.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      els.fileInput.click();
+    }
+  });
+  els.fileInput.addEventListener("change", (e) => {
+    const file = e.target.files?.[0];
+    if (file) handleFileUpload(file);
+  });
+
+  els.dropzone.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    els.dropzone.classList.add("drag-over");
+  });
+  els.dropzone.addEventListener("dragleave", () => {
+    els.dropzone.classList.remove("drag-over");
+  });
+  els.dropzone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    els.dropzone.classList.remove("drag-over");
+    const file = e.dataTransfer?.files?.[0];
+    if (file) handleFileUpload(file);
+  });
+
+  // Primary Action
+  els.humanizeBtn.addEventListener("click", handleHumanize);
+
+  // Clean vs Diff View
+  els.viewCleanBtn.addEventListener("click", () => {
+    els.viewCleanBtn.classList.add("active");
+    els.viewDiffBtn.classList.remove("active");
+    els.humanizeCleanBox.classList.remove("hidden");
+    els.humanizeDiffBox.classList.add("hidden");
+  });
+
+  els.viewDiffBtn.addEventListener("click", () => {
+    els.viewDiffBtn.classList.add("active");
+    els.viewCleanBtn.classList.remove("active");
+    els.humanizeDiffBox.classList.remove("hidden");
+    els.humanizeCleanBox.classList.add("hidden");
+  });
+
+  // Copy, Download, Re-Humanize
+  els.copyHumanizedBtn.addEventListener("click", async () => {
+    if (!state.lastHumanized) return;
+    try {
+      await navigator.clipboard.writeText(state.lastHumanized.humanized_text);
+      showToast("Humanized text copied to clipboard!", "success");
+    } catch {
+      showToast("Could not copy to clipboard.", "error");
+    }
+  });
+
+  els.downloadHumanizedBtn.addEventListener("click", () => {
+    if (!state.lastHumanized) return;
+    const blob = new Blob([state.lastHumanized.humanized_text], {
+      type: "text/plain;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "humanink-rewritten.txt";
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  els.rescanHumanizedBtn.addEventListener("click", () => {
+    if (!state.lastHumanized) return;
+    els.textarea.value = state.lastHumanized.humanized_text;
+    updateLiveMetrics();
+    handleHumanize();
+  });
+
+  // History Drawer
+  els.historyToggleBtn.addEventListener("click", () => toggleDrawer(true));
+  els.closeHistoryBtn.addEventListener("click", () => toggleDrawer(false));
+  els.drawerBackdrop.addEventListener("click", () => toggleDrawer(false));
+  els.clearHistoryBtn.addEventListener("click", () => {
+    clearHistory();
+    renderHistoryList([]);
+    showToast("Scan history cleared.");
+  });
+
+  // Theme Toggle
+  els.themeToggleBtn.addEventListener("click", () => {
+    const current = document.documentElement.getAttribute("data-theme") || "light";
+    applyTheme(current === "dark" ? "light" : "dark");
+  });
+}
+
 async function init() {
   initTheme();
   bindEvents();
@@ -523,7 +410,7 @@ async function init() {
     const health = await fetchHealth();
     if (health.gemini_enabled) {
       els.enginePill.classList.add("ai-boost");
-      els.engineText.textContent = "Stylometry + Gemini Boost";
+      els.engineText.textContent = "Gemini 3.5 Boost Active";
     } else {
       els.engineText.textContent = "Local Stylometry Ready";
     }

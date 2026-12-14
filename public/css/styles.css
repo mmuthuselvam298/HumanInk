@@ -319,6 +319,47 @@ body {
   color: var(--on-color-ink);
 }
 
+.header-cyan {
+  background: var(--c-cyan);
+  color: var(--on-color-ink);
+}
+
+.unified-score-bar {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 14px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-inset);
+  border: var(--border-w) solid var(--border-color);
+  box-shadow: var(--shadow-sm);
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.gauge-mini {
+  width: 120px;
+  flex-shrink: 0;
+}
+
+.gauge-mini .gauge-svg {
+  width: 120px;
+  height: 76px;
+}
+
+.score-summary {
+  flex: 1;
+  min-width: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.unified-output-box {
+  min-height: 310px;
+  max-height: 430px;
+}
+
 .card-title-group {
   display: flex;
   align-items: baseline;
