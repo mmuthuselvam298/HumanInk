@@ -245,6 +245,11 @@ def _split_for_burstiness(sentences: list[str], intensity: str, tone: str) -> li
             if idx == len(output) - 1 and len(s.split()) >= 10 and "—" not in s and "!" not in s:
                 if s.startswith("At the end of the day, "):
                     s = "At the end of the day — " + s[len("At the end of the day, ") :]
+            # Subtle human quirk: occasionally drop comma after short intro word or relax "it's"
+            if idx % 3 == 1:
+                s = re.sub(r"^(Honestly|Actually|Plus|Also|Still),\s+", r"\1 ", s)
+            if idx % 4 == 2:
+                s = re.sub(r"\bit's\b", "its", s, count=1)
             enriched.append(s)
         output = enriched
 
@@ -355,8 +360,10 @@ async def _gemini_humanize(text: str, tone: str, intensity: str) -> str | None:
         "3. Write like a person talking to a colleague on Slack or in an email: plain, direct, slightly uneven sentence lengths "
         "(mix a short 5-word sentence with a normal 14-word one), natural contractions (it's, there's, you'll, don't), "
         "and everyday words ('notes' instead of 'detailed descriptions', 'done' instead of 'ready!', 'at the start' instead of 'quick-reference').\n"
-        "4. You may turn a stiff closing offer into a short, direct question.\n"
-        "5. Return ONLY the rewritten text, nothing else.\n\n"
+        "4. Include 1 or 2 subtle, natural human imperfections (for example, occasionally dropping a comma after a short intro word, "
+        "or mixing a casual 'its' / 'it's' or 'kinda' / 'pretty much' where it still reads easily) so it doesn't look machine-edited.\n"
+        "5. You may turn a stiff closing offer into a short, direct question.\n"
+        "6. Return ONLY the rewritten text, nothing else.\n\n"
         f"TEXT:\n{text[:7000]}"
     )
 
